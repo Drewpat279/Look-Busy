@@ -49,6 +49,7 @@ namespace LookBusy.EditorTools
             BuildCentralHall(Group("CentralHall", office));
             BuildWestBay(Group("WestBay", office));
             BuildEastBay(Group("EastBay", office));
+            BuildSouthStrip(Group("SouthStrip", office));
             BuildFrontEntrance(Group("FrontEntrance", office));
             return office;
         }
@@ -62,7 +63,9 @@ namespace LookBusy.EditorTools
             // Hall floors, slightly raised strips in a different color so halls read as halls.
             Box("NorthHallFloor", p, new Vector3(0f, -0.01f, 7.5f), new Vector3(20f, 0.02f, 3f), "Hall", collider: false);
             Box("CentralHallFloor", p, new Vector3(0f, -0.01f, -3f), new Vector3(4f, 0.02f, 18f), "Hall", collider: false);
-            Box("SouthAisleFloor", p, new Vector3(0f, -0.01f, -14f), new Vector3(w * 2f, 0.02f, 4f), "Hall", collider: false);
+            Box("LobbyFloor", p, new Vector3(0f, -0.01f, -14f), new Vector3(8f, 0.02f, 4f), "Hall", collider: false);
+            Box("BackCorridorFloorW", p, new Vector3(-13f, -0.01f, -15f), new Vector3(18f, 0.02f, 2f), "Hall", collider: false);
+            Box("BackCorridorFloorE", p, new Vector3(13f, -0.01f, -15f), new Vector3(18f, 0.02f, 2f), "Hall", collider: false);
 
             Wall("WallNorth", p, new Vector2(-w, d), new Vector2(w, d), h, t, "Wall");
             // Front door gap in the middle of the south wall (x -1.2..1.2), lined up with the central hall.
@@ -158,7 +161,6 @@ namespace LookBusy.EditorTools
             Wall("HallWallEast", p, new Vector2(2f, -12f), new Vector2(2f, 6f), h, t, "Wall",
                 new Vector2(6f, Door),     // z -6
                 new Vector2(14f, Door));   // z 2
-            Cylinder("HallPlant", p, new Vector3(0f, 0f, -11.2f), 0.6f, 1.4f, "Plant");
         }
 
         // ------------------------------------------------------------------ bays
@@ -201,13 +203,14 @@ namespace LookBusy.EditorTools
             Transform it = Group("ITCloset", p);
             float h = WallHeight, t = WallThickness;
             Wall("ITNorth", it, new Vector2(16.5f, -7f), new Vector2(22f, -7f), h, t, "Wall", new Vector2(3.5f, Door));
-            Wall("ITSouth", it, new Vector2(16.5f, -12f), new Vector2(22f, -12f), h, t, "Wall");
+            // Door in the south wall leads into the janitor closet: a secret-ish route to the back corridor.
+            Wall("ITSouth", it, new Vector2(16.5f, -12f), new Vector2(22f, -12f), h, t, "Wall", new Vector2(1.5f, Door));
             Wall("ITWest", it, new Vector2(16.5f, -12f), new Vector2(16.5f, -7f), h, t, "Wall", new Vector2(0.6f, Door));
             Box("ServerRackA", it, new Vector3(21.4f, 0f, -9f), new Vector3(0.8f, 2f, 1.2f), "Dark");
             Box("ServerRackB", it, new Vector3(21.4f, 0f, -11f), new Vector3(0.8f, 2f, 1.2f), "Dark");
 
             CabinetRow(p, new Vector3(19.5f, 0f, 1.5f), 3, alongX: false);
-            CabinetRow(p, new Vector3(12f, 0f, -11.3f), 3, alongX: true);
+            CabinetRow(p, new Vector3(13f, 0f, -11.3f), 3, alongX: true);
             Cylinder("PlantE1", p, new Vector3(3f, 0f, -11.3f), 0.6f, 1.4f, "Plant");
             Cylinder("PlantE2", p, new Vector3(21.2f, 0f, -5f), 0.6f, 1.4f, "Plant");
         }
@@ -258,6 +261,56 @@ namespace LookBusy.EditorTools
                     seat.transform.localRotation = Quaternion.Euler(0f, side > 0 ? 180f : 0f, 0f);
                 }
             }
+        }
+
+        /// <summary>
+        /// The south strip (z -16..-12): a small lobby at the front door, with narrow back corridors
+        /// running west and east behind a row of little rooms. The rooms have doors on two sides and
+        /// the doors are staggered, so they work as sneaky connectors between the bays and the corridors
+        /// without giving anyone a straight line of sight.
+        ///
+        ///   bay                 bay        |hall|        bay                    IT closet
+        ///  ----d---------------------d-----+    +---------------d------------+---d---+
+        ///  | STORAGE  d  MAIL  |   NOOK    | LOBBY  |  NOOK  d   ARCHIVE    | JANITOR|
+        ///  +----------+--d-----+------d----d        d---d----+------d-------+----d---+
+        ///  |         west back corridor    |  door  |      east back corridor         |
+        ///  +-------------------------------+--[ ]---+---------------------------------+
+        /// </summary>
+        private static void BuildSouthStrip(Transform p)
+        {
+            float h = WallHeight, t = WallThickness;
+
+            // West side
+            Wall("BaySouthW", p, new Vector2(-22f, -12f), new Vector2(-2f, -12f), h, t, "Wall",
+                new Vector2(2f, Door),      // x -20: bay -> storage
+                new Vector2(10.6f, Door));  // x -11.4: bay aisle -> nook
+            Wall("CorridorWallW", p, new Vector2(-22f, -14f), new Vector2(-4f, -14f), h, t, "Wall",
+                new Vector2(7f, Door),      // x -15: mail room -> corridor
+                new Vector2(15f, Door));    // x -7: nook -> corridor
+            Wall("StorageMailWall", p, new Vector2(-16f, -14f), new Vector2(-16f, -12f), h, t, "Wall", new Vector2(0.2f, Door));
+            Wall("MailNookWall", p, new Vector2(-12f, -14f), new Vector2(-12f, -12f), h, t, "Wall");
+            Wall("LobbyWallW", p, new Vector2(-4f, -16f), new Vector2(-4f, -12f), h, t, "Wall", new Vector2(0.2f, Door));
+            Box("StorageBoxes", p, new Vector3(-21.3f, 0f, -13f), new Vector3(0.9f, 1.6f, 1.6f), "Desk");
+            Box("MailSlots", p, new Vector3(-14f, 0f, -12.4f), new Vector3(2.4f, 1.8f, 0.5f), "Cabinet");
+
+            // East side
+            Wall("BaySouthE", p, new Vector2(2f, -12f), new Vector2(16.5f, -12f), h, t, "Wall",
+                new Vector2(8f, Door));     // x 10: bay aisle -> archive
+            Wall("CorridorWallE", p, new Vector2(4f, -14f), new Vector2(22f, -14f), h, t, "Wall",
+                new Vector2(1.5f, Door),    // x 5.5: nook -> corridor
+                new Vector2(9f, Door),      // x 13: archive -> corridor
+                new Vector2(15f, Door));    // x 19: janitor -> corridor
+            Wall("NookArchiveWall", p, new Vector2(9f, -14f), new Vector2(9f, -12f), h, t, "Wall", new Vector2(0.2f, Door));
+            Wall("ArchiveJanitorWall", p, new Vector2(16f, -14f), new Vector2(16f, -12f), h, t, "Wall");
+            Wall("LobbyWallE", p, new Vector2(4f, -16f), new Vector2(4f, -12f), h, t, "Wall", new Vector2(0.2f, Door));
+            Box("ArchiveShelfA", p, new Vector3(14.3f, 0f, -12.4f), new Vector3(3f, 2f, 0.5f), "Cabinet");
+            Box("JanitorCart", p, new Vector3(21f, 0f, -13.2f), new Vector3(0.8f, 0.9f, 1.2f), "Water", isStatic: false);
+            Box("NookCopier", p, new Vector3(7.5f, 0f, -12.5f), new Vector3(1.2f, 1.1f, 0.7f), "Cabinet");
+
+            // Lobby: reception desk off to the side, so the launch path from the hall to the door stays clear.
+            Box("ReceptionDesk", p, new Vector3(-2.8f, 0f, -13.2f), new Vector3(1.4f, 1.05f, 1.6f), "Boss");
+            Box("WaitingChairA", p, new Vector3(3.3f, 0f, -13.2f), new Vector3(0.6f, 0.45f, 0.6f), "Partition").isStatic = false;
+            Box("WaitingChairB", p, new Vector3(3.3f, 0f, -14.1f), new Vector3(0.6f, 0.45f, 0.6f), "Partition").isStatic = false;
         }
 
         /// <summary>
