@@ -17,6 +17,7 @@ namespace LookBusy.EditorTools
         public const string PrefabsDir = Root + "/Prefabs";
         public const string ScenesDir = Root + "/Scenes";
         public const string SettingsDir = Root + "/Settings";
+        public const float DoorHeight = 2.2f;
 
         // A small, friendly low-poly palette.
         public static readonly Dictionary<string, Color> Palette = new Dictionary<string, Color>
@@ -32,6 +33,9 @@ namespace LookBusy.EditorTools
             { "Water",     new Color(0.55f, 0.80f, 1.00f) },
             { "Player",    new Color(1f, 1f, 1f) },          // tinted per player at runtime
             { "Spawn",     new Color(0.3f, 0.9f, 0.4f) },
+            { "Hall",      new Color(0.70f, 0.66f, 0.60f) }, // hallway floor, warmer than carpet
+            { "Cabinet",   new Color(0.62f, 0.64f, 0.66f) }, // filing cabinets, shelving
+            { "Plant",     new Color(0.30f, 0.62f, 0.32f) },
         };
 
         public static void EnsureFolders()
@@ -151,6 +155,18 @@ namespace LookBusy.EditorTools
                 cursor = Mathf.Max(cursor, g.x + g.y);
             }
             if (cursor < length) pieces.Add(new Vector2(cursor, length));
+
+            // Lintels over doorways, so a gap reads as a door instead of a missing chunk of wall.
+            if (height > DoorHeight + 0.1f)
+            {
+                foreach (Vector2 g in gaps)
+                {
+                    Vector2 gc = a + dir * (g.x + g.y * 0.5f);
+                    GameObject lintel = Box($"{name}_Lintel", parent, new Vector3(gc.x, DoorHeight, gc.y),
+                        new Vector3(thickness, height - DoorHeight, g.y), material);
+                    lintel.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                }
+            }
 
             int i = 0;
             foreach (Vector2 p in pieces)

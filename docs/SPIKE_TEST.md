@@ -11,8 +11,10 @@ Controls: **WASD** move, **mouse** look, **Shift** sprint, **Space** jump, **Esc
 
 1. Open `Assets/_LookBusy/Scenes/Office.unity`, press **Play**.
 2. Click **Host LAN test**. You spawn in the main aisle.
-3. Walk around the cubicles, break room (northwest) and boss office (northeast). Partitions are
-   1.35 m tall, so standing you can just see over them. Tell me if that feels wrong.
+3. Walk the whole floor: north hall (you spawn here), break room, copy room, conference room,
+   restroom, boss office (with a window and a side door into the east bay), the central hall,
+   both cubicle bays, the supply and IT closets, and the south aisle. Cubicle partitions are 1.75 m,
+   taller than eye height, so you can't see over them. Try sneaking up on a spot from two directions.
 4. With Steam running, open **Esc** and tick **Mic test (hear myself)**. Talk: you should hear yourself
    with a slight delay. That proves the mic, Steam compression and playback all work.
 
@@ -35,7 +37,7 @@ Controls: **WASD** move, **mouse** look, **Shift** sprint, **Space** jump, **Esc
 4. Things to judge, roughly in order of importance:
    - **Joining:** did everyone get in without port forwarding? How long did it take?
    - **Movement:** do other players look smooth or jittery? Any rubber-banding?
-   - **Voice:** quality, delay, and proximity. Walk to opposite corners of the office (36 m apart):
+   - **Voice:** quality, delay, and proximity. Walk to opposite corners of the office (44 m apart):
      voice should fade out by ~18 m and be loud within ~2 m. Can you tell which direction a voice
      comes from with headphones?
    - **Stability:** any disconnects or red errors in the console? (Builds log to

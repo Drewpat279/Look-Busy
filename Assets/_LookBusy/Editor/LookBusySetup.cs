@@ -74,8 +74,8 @@ namespace LookBusy.EditorTools
             // Menu camera: overview of the floor until your player spawns.
             GameObject menuCam = new GameObject("MenuCamera");
             menuCam.tag = "MainCamera";
-            menuCam.transform.position = new Vector3(0f, 16f, -19f);
-            menuCam.transform.rotation = Quaternion.Euler(45f, 0f, 0f);
+            menuCam.transform.position = new Vector3(0f, 30f, -30f);
+            menuCam.transform.rotation = Quaternion.Euler(50f, 0f, 0f);
             Camera mc = menuCam.AddComponent<Camera>();
             mc.fieldOfView = 60f;
             menuCam.AddComponent<AudioListener>();
