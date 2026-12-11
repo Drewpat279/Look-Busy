@@ -43,6 +43,19 @@ namespace LookBusy.Player
         [Tooltip("How quickly crouching bleeds off run speed. Low = a short slide, so run + crouch-jump keeps momentum.")]
         [SerializeField] private float _crouchSlowdown = 6f;
 
+        [Header("Slide (crouch while running)")]
+        [SerializeField] private float _slideMinSpeed = 5.2f;
+        [Tooltip("Speed multiplier applied at the start of a slide.")]
+        [SerializeField] private float _slideBoost = 1.15f;
+        [SerializeField] private float _slideMaxSpeed = 9f;
+        [Tooltip("How fast a slide loses speed (m/s per second).")]
+        [SerializeField] private float _slideFriction = 5f;
+        [SerializeField] private float _slideMaxDuration = 1.0f;
+        [SerializeField] private float _slideCooldown = 0.5f;
+        [SerializeField] private float _slideEyeHeight = 0.75f;
+        [SerializeField] private float _slideCameraRoll = 7f;
+        [SerializeField] private float _slideFovKick = 8f;
+
         [Header("Look")]
         [SerializeField] private float _mouseSensitivity = 2.0f;
         [SerializeField] private float _minPitch = -85f;
@@ -54,6 +67,14 @@ namespace LookBusy.Player
         private float _pitch;
         private bool _crouchToggled;
         private float _eyeHeight;
+        private bool _wasCrouching;
+        private float _slideTimer;
+        private float _slideCooldownTimer;
+        private float _roll;
+        private float _baseFov;
+        private AudioSource _sfx;
+        private bool _slideSoundPlayed;
+        private static AudioClip _slideClip;
 
         /// <summary>External speed multiplier (e.g. boss coffee later). 1 = normal.</summary>
         public float SpeedMultiplier { get; set; } = 1f;
@@ -66,11 +87,22 @@ namespace LookBusy.Player
         public bool IsCrouching { get; private set; }
         /// <summary>0 = standing, 1 = fully crouched. Valid on every machine.</summary>
         public float CrouchAmount { get; private set; }
+        /// <summary>True during a slide (owner only).</summary>
+        public bool IsSliding => _slideTimer > 0f;
+        /// <summary>0..1 how far into the slide pose. Valid on every machine (read from head height).</summary>
+        public float SlideAmount { get; private set; }
 
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
             _eyeHeight = _standEyeHeight;
+            if (_camera != null) _baseFov = _camera.fieldOfView;
+            _sfx = gameObject.AddComponent<AudioSource>();
+            _sfx.playOnAwake = false;
+            _sfx.spatialBlend = 1f;
+            _sfx.rolloffMode = AudioRolloffMode.Linear;
+            _sfx.minDistance = 2f;
+            _sfx.maxDistance = 20f;
             // Cameras start off; only the local owner's camera turns on.
             if (_camera != null)
             {
@@ -116,7 +148,25 @@ namespace LookBusy.Player
             if (!want && IsCrouching && !HasHeadroom()) want = true;
             IsCrouching = want;
 
-            float target = IsCrouching ? _crouchEyeHeight : _standEyeHeight;
+            // Slide: start crouching while running fast on the ground.
+            _slideCooldownTimer -= Time.deltaTime;
+            bool crouchStarted = IsCrouching && !_wasCrouching;
+            _wasCrouching = IsCrouching;
+            if (crouchStarted && !IsSliding && _slideCooldownTimer <= 0f && _controller.isGrounded
+                && _horizontalVelocity.magnitude >= _slideMinSpeed)
+            {
+                float boosted = Mathf.Min(_horizontalVelocity.magnitude * _slideBoost, _slideMaxSpeed);
+                _horizontalVelocity = _horizontalVelocity.normalized * boosted;
+                _slideTimer = _slideMaxDuration;
+            }
+            if (IsSliding)
+            {
+                _slideTimer -= Time.deltaTime;
+                bool tooSlow = _horizontalVelocity.magnitude < _crouchSpeed + 0.3f;
+                if (!IsCrouching || tooSlow || _slideTimer <= 0f) EndSlide();
+            }
+
+            float target = IsSliding ? _slideEyeHeight : IsCrouching ? _crouchEyeHeight : _standEyeHeight;
             _eyeHeight = Mathf.MoveTowards(_eyeHeight, target, _crouchTransitionSpeed * Time.deltaTime);
             if (_head != null)
             {
@@ -124,6 +174,13 @@ namespace LookBusy.Player
                 lp.y = _eyeHeight;
                 _head.localPosition = lp;
             }
+        }
+
+        private void EndSlide()
+        {
+            if (_slideTimer <= 0f && _slideCooldownTimer > 0f) return;
+            _slideTimer = 0f;
+            _slideCooldownTimer = _slideCooldown;
         }
 
         private bool HasHeadroom()
@@ -139,7 +196,11 @@ namespace LookBusy.Player
             Vector2 look = PlayerInputReader.Look(_mouseSensitivity);
             transform.Rotate(0f, look.x, 0f, Space.Self);
             _pitch = Mathf.Clamp(_pitch - look.y, _minPitch, _maxPitch);
-            if (_head != null) _head.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+            // Lean the camera a little while sliding, and widen the view for a sense of speed.
+            _roll = Mathf.MoveTowards(_roll, IsSliding ? _slideCameraRoll : 0f, 60f * Time.deltaTime);
+            if (_head != null) _head.localRotation = Quaternion.Euler(_pitch, 0f, _roll);
+            if (_camera != null && _baseFov > 0f)
+                _camera.fieldOfView = Mathf.MoveTowards(_camera.fieldOfView, _baseFov + (IsSliding ? _slideFovKick : 0f), 60f * Time.deltaTime);
         }
 
         private void Move()
@@ -152,7 +213,13 @@ namespace LookBusy.Player
             float speed = baseSpeed * SpeedMultiplier;
             Vector3 wishDir = transform.right * input.x + transform.forward * input.y;
 
-            if (grounded)
+            if (grounded && IsSliding)
+            {
+                // Sliding: no acceleration from input, just friction bleeding off speed.
+                float v = Mathf.Max(0f, _horizontalVelocity.magnitude - _slideFriction * Time.deltaTime);
+                _horizontalVelocity = _horizontalVelocity.normalized * v;
+            }
+            else if (grounded)
             {
                 // Crouching from a run slows you gently instead of instantly (a little slide).
                 float accel = IsCrouching && _horizontalVelocity.magnitude > speed ? _crouchSlowdown : _acceleration;
@@ -168,8 +235,12 @@ namespace LookBusy.Player
             // No input in the air: momentum carries untouched.
 
             // Crouch-jumping is allowed: jump while crouched (or crouch mid-air) to tuck over things.
+            // Jumping out of a slide keeps the slide speed (slide-jump).
             if (MovementEnabled && grounded && PlayerInputReader.JumpPressed)
+            {
                 _verticalVelocity = Mathf.Sqrt(_jumpHeight * -2f * _gravity);
+                if (IsSliding) EndSlide();
+            }
             _verticalVelocity += _gravity * Time.deltaTime;
 
             Vector3 velocity = _horizontalVelocity + Vector3.up * _verticalVelocity;
@@ -210,8 +281,18 @@ namespace LookBusy.Player
         private void ApplyCrouchShape()
         {
             if (_head == null) return;
-            float t = Mathf.InverseLerp(_standEyeHeight, _crouchEyeHeight, _head.localPosition.y);
+            float headY = _head.localPosition.y;
+            float t = Mathf.InverseLerp(_standEyeHeight, _crouchEyeHeight, headY);
             CrouchAmount = t;
+            // Below crouch height means sliding. Everyone sees the lean-back pose and hears the slide,
+            // because the head height is networked.
+            SlideAmount = Mathf.InverseLerp(_crouchEyeHeight, _slideEyeHeight, headY);
+            if (SlideAmount > 0.5f && !_slideSoundPlayed)
+            {
+                _slideSoundPlayed = true;
+                if (_sfx != null) _sfx.PlayOneShot(SlideClip, 0.8f);
+            }
+            else if (SlideAmount < 0.1f) _slideSoundPlayed = false;
             float height = Mathf.Lerp(_standHeight, _crouchHeight, t);
             if (Mathf.Abs(_controller.height - height) > 0.001f)
             {
@@ -224,6 +305,35 @@ namespace LookBusy.Player
                 scale.y = height * 0.5f; // Unity's capsule is 2 units tall
                 _body.localScale = scale;
                 _body.localPosition = new Vector3(0f, height * 0.5f, 0f);
+                _body.localRotation = Quaternion.Euler(-25f * SlideAmount, 0f, 0f); // lean back, feet first
+            }
+        }
+
+        /// <summary>
+        /// A procedurally generated "shhhk" (filtered noise with a quick fade) so we don't need an
+        /// audio file yet. Swap for a real sound later by assigning a clip here.
+        /// </summary>
+        private static AudioClip SlideClip
+        {
+            get
+            {
+                if (_slideClip != null) return _slideClip;
+                const int rate = 44100;
+                int n = (int)(rate * 0.55f);
+                float[] data = new float[n];
+                System.Random rng = new System.Random(1234);
+                float lp = 0f;
+                for (int i = 0; i < n; i++)
+                {
+                    float time = i / (float)rate;
+                    float env = Mathf.Min(1f, time / 0.03f) * Mathf.Exp(-time * 5f);
+                    float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+                    lp += (noise - lp) * 0.25f; // soften the hiss into a carpet scrape
+                    data[i] = lp * env * 0.9f;
+                }
+                _slideClip = AudioClip.Create("slide", n, 1, rate, false);
+                _slideClip.SetData(data, 0);
+                return _slideClip;
             }
         }
     }
