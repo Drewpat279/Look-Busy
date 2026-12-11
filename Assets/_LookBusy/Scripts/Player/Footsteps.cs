@@ -21,6 +21,9 @@ namespace LookBusy.Player
     {
         private enum Gait { Quiet, Walk, Run }
 
+        [Tooltip("Scales every footstep. Kept low while the sounds are placeholders.")]
+        [Range(0f, 1f)] [SerializeField] private float _masterVolume = 0.35f;
+
         [Header("Speed bands (m/s)")]
         [Tooltip("Below this horizontal speed counts as creeping/crouching (quiet).")]
         [SerializeField] private float _quietBelow = 3.3f;
@@ -95,7 +98,7 @@ namespace LookBusy.Player
             _source.maxDistance = profile.y;
             _leftFoot = !_leftFoot;
             _source.pitch = (boss ? 1f : 0.9f) * (_leftFoot ? 1f : 1.06f) * Random.Range(0.96f, 1.04f);
-            _source.PlayOneShot(boss ? ShoeClick : SneakerThud, profile.x);
+            _source.PlayOneShot(boss ? ShoeClick : SneakerThud, profile.x * _masterVolume);
         }
 
         /// <summary>Hard dress-shoe heel click: a sharp tick plus a short low knock.</summary>

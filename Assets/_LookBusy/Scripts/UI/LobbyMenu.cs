@@ -160,7 +160,8 @@ namespace LookBusy.UI
         private static void DrawStaminaBar(float w, float h, Player.PlayerMotor motor)
         {
             float fill = motor.Stamina01;
-            if (fill >= 0.999f && !motor.IsExhausted) return; // hide when full
+            // Only players who can sprint (boss, Fireable) have stamina to show.
+            if (!motor.CanSprint) return;
             Rect back = new Rect(w / 2 - 100, h - 40, 200, 10);
             Color old = GUI.color;
             GUI.color = new Color(0f, 0f, 0f, 0.5f);
