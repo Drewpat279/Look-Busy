@@ -60,6 +60,10 @@ namespace LookBusy.Player
         public static bool PushToTalkHeld => Held(KeyCode.V);
         public static bool MenuPressed => Pressed(KeyCode.Escape);
         public static bool ScoreboardHeld => Held(KeyCode.Tab);
+        /// <summary>Hold Left Ctrl to crouch.</summary>
+        public static bool CrouchHeld => !GameplayBlocked && Held(KeyCode.LeftControl);
+        /// <summary>Tap C to toggle crouch.</summary>
+        public static bool CrouchTogglePressed => !GameplayBlocked && Pressed(KeyCode.C);
 
         public static bool Held(KeyCode key)
         {
@@ -110,6 +114,8 @@ namespace LookBusy.Player
             {
                 case KeyCode.Space: return k.spaceKey;
                 case KeyCode.LeftShift: return k.leftShiftKey;
+                case KeyCode.LeftControl: return k.leftCtrlKey;
+                case KeyCode.C: return k.cKey;
                 case KeyCode.E: return k.eKey;
                 case KeyCode.F: return k.fKey;
                 case KeyCode.Q: return k.qKey;

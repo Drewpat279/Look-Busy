@@ -144,7 +144,7 @@ namespace LookBusy.UI
                 if (v != null && v.IsSpeaking) GUI.Label(new Rect(16, h - 40, 200, 24), "● Talking");
                 else if (PlayerVoice.Muted) GUI.Label(new Rect(16, h - 40, 200, 24), "Mic muted");
             }
-            GUI.Label(new Rect(16, 10, 400, 24), "Esc: menu   Tab: players   V: push-to-talk");
+            GUI.Label(new Rect(16, 10, 400, 24), "Esc: menu   Tab: players   Ctrl/C: crouch   V: push-to-talk");
         }
 
         private void EnsureStyles()

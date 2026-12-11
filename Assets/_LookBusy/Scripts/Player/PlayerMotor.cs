@@ -10,8 +10,11 @@ namespace LookBusy.Player
     /// and the host never has to simulate your legs. Cheating isn't a concern among friends.
     ///
     /// Yaw (turning left/right) rotates the whole body. Pitch (looking up/down) rotates the
-    /// Head child only. The Head has its own rotation-only NetworkTransform so the host knows
-    /// where the boss is looking (we need that for sight-based catching).
+    /// Head child only. The Head has its own NetworkTransform (rotation + height) so the host knows
+    /// where the boss is looking (sight-based catching) and everyone sees when you crouch.
+    ///
+    /// Crouch: hold Left Ctrl or tap C. The owner lowers the head; every machine (owner and remote)
+    /// then derives body and collider height from the head height, so crouch needs no extra RPCs.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public sealed class PlayerMotor : NetworkBehaviour
@@ -27,6 +30,15 @@ namespace LookBusy.Player
         [SerializeField] private float _jumpHeight = 1.0f;
         [SerializeField] private float _gravity = -20f;
 
+        [Header("Crouch")]
+        [SerializeField] private Transform _body;
+        [SerializeField] private float _standHeight = 1.8f;
+        [SerializeField] private float _crouchHeight = 1.1f;
+        [SerializeField] private float _standEyeHeight = 1.6f;
+        [SerializeField] private float _crouchEyeHeight = 0.95f;
+        [SerializeField] private float _crouchSpeed = 2.2f;
+        [SerializeField] private float _crouchTransitionSpeed = 8f;
+
         [Header("Look")]
         [SerializeField] private float _mouseSensitivity = 2.0f;
         [SerializeField] private float _minPitch = -85f;
@@ -36,6 +48,8 @@ namespace LookBusy.Player
         private Vector3 _horizontalVelocity;
         private float _verticalVelocity;
         private float _pitch;
+        private bool _crouchToggled;
+        private float _eyeHeight;
 
         /// <summary>External speed multiplier (e.g. boss coffee later). 1 = normal.</summary>
         public float SpeedMultiplier { get; set; } = 1f;
@@ -44,10 +58,15 @@ namespace LookBusy.Player
         public Transform Head => _head;
         public Camera Camera => _camera;
         public float Pitch => _pitch;
+        /// <summary>True while this player wants to crouch (owner only).</summary>
+        public bool IsCrouching { get; private set; }
+        /// <summary>0 = standing, 1 = fully crouched. Valid on every machine.</summary>
+        public float CrouchAmount { get; private set; }
 
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
+            _eyeHeight = _standEyeHeight;
             // Cameras start off; only the local owner's camera turns on.
             if (_camera != null)
             {
@@ -81,7 +100,34 @@ namespace LookBusy.Player
         {
             if (!IsOwner) return;
             Look();
+            UpdateCrouch();
             Move();
+        }
+
+        private void UpdateCrouch()
+        {
+            if (PlayerInputReader.CrouchTogglePressed) _crouchToggled = !_crouchToggled;
+            bool want = MovementEnabled && (_crouchToggled || PlayerInputReader.CrouchHeld);
+            // Don't stand up into a ceiling or a desk.
+            if (!want && IsCrouching && !HasHeadroom()) want = true;
+            IsCrouching = want;
+
+            float target = IsCrouching ? _crouchEyeHeight : _standEyeHeight;
+            _eyeHeight = Mathf.MoveTowards(_eyeHeight, target, _crouchTransitionSpeed * Time.deltaTime);
+            if (_head != null)
+            {
+                Vector3 lp = _head.localPosition;
+                lp.y = _eyeHeight;
+                _head.localPosition = lp;
+            }
+        }
+
+        private bool HasHeadroom()
+        {
+            float r = _controller.radius * 0.9f;
+            Vector3 start = transform.position + Vector3.up * (_crouchHeight - r);
+            float distance = _standHeight - _crouchHeight;
+            return !Physics.SphereCast(start, r, Vector3.up, out _, distance, ~0, QueryTriggerInteraction.Ignore);
         }
 
         private void Look()
@@ -98,11 +144,12 @@ namespace LookBusy.Player
             if (grounded && _verticalVelocity < 0f) _verticalVelocity = -2f; // keeps us snapped to the floor
 
             Vector2 input = MovementEnabled ? PlayerInputReader.Move : Vector2.zero;
-            float speed = (PlayerInputReader.SprintHeld ? _sprintSpeed : _walkSpeed) * SpeedMultiplier;
+            float baseSpeed = IsCrouching ? _crouchSpeed : (PlayerInputReader.SprintHeld ? _sprintSpeed : _walkSpeed);
+            float speed = baseSpeed * SpeedMultiplier;
             Vector3 wish = (transform.right * input.x + transform.forward * input.y) * speed;
             _horizontalVelocity = Vector3.MoveTowards(_horizontalVelocity, wish, _acceleration * Time.deltaTime);
 
-            if (MovementEnabled && grounded && PlayerInputReader.JumpPressed)
+            if (MovementEnabled && grounded && !IsCrouching && PlayerInputReader.JumpPressed)
                 _verticalVelocity = Mathf.Sqrt(_jumpHeight * -2f * _gravity);
             _verticalVelocity += _gravity * Time.deltaTime;
 
@@ -129,9 +176,35 @@ namespace LookBusy.Player
 
         private void LateUpdate()
         {
+            ApplyCrouchShape();
+
             // Fell out of the world? Pop back to the middle of the office.
             if (IsOwner && transform.position.y < -20f)
                 Teleport(new Vector3(0f, 2f, 0f), transform.eulerAngles.y);
+        }
+    
+        /// <summary>
+        /// Runs on every machine: reads the (networked) head height and sizes the collider and body to match.
+        /// Remote players' heads are moved by their NetworkTransform, so they crouch here too.
+        /// </summary>
+        private void ApplyCrouchShape()
+        {
+            if (_head == null) return;
+            float t = Mathf.InverseLerp(_standEyeHeight, _crouchEyeHeight, _head.localPosition.y);
+            CrouchAmount = t;
+            float height = Mathf.Lerp(_standHeight, _crouchHeight, t);
+            if (Mathf.Abs(_controller.height - height) > 0.001f)
+            {
+                _controller.height = height;
+                _controller.center = new Vector3(0f, height * 0.5f, 0f);
+            }
+            if (_body != null)
+            {
+                Vector3 scale = _body.localScale;
+                scale.y = height * 0.5f; // Unity's capsule is 2 units tall
+                _body.localScale = scale;
+                _body.localPosition = new Vector3(0f, height * 0.5f, 0f);
+            }
         }
     }
 }

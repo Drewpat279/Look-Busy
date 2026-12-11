@@ -13,7 +13,7 @@ namespace LookBusy.EditorTools
     ///
     /// Player (CharacterController, NetworkObject, NetworkTransform[pos + yaw], PlayerMotor, PlayerIdentity, PlayerVoice)
     ///  ├─ Body      capsule, tinted with the player's color
-    ///  ├─ Head      NetworkTransform[rotation only] so others see where you look (boss sight checks)
+    ///  ├─ Head      NetworkTransform[rotation + height] so others see where you look and when you crouch
     ///  │   ├─ Visor   dark bar so you can tell which way someone faces
     ///  │   ├─ Camera  first-person camera + AudioListener (only enabled for the owner)
     ///  │   └─ Voice   3D AudioSource + VoicePlayback (your voice comes out of your head)
@@ -55,7 +55,7 @@ namespace LookBusy.EditorTools
                 head.transform.SetParent(root.transform, false);
                 head.transform.localPosition = new Vector3(0f, 1.6f, 0f);
                 NetworkTransform headNt = head.AddComponent<NetworkTransform>();
-                ConfigureNetworkTransform(headNt, position: false, rotation: true);
+                ConfigureNetworkTransform(headNt, position: true, rotation: true); // position = crouch height
 
                 GameObject visor = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 visor.name = "Visor";
@@ -103,6 +103,7 @@ namespace LookBusy.EditorTools
 
                 SetRef(motor, "_head", head.transform);
                 SetRef(motor, "_camera", cam);
+                SetRef(motor, "_body", body.transform);
                 SetRef(voice, "_playback", playback);
                 SetRef(identity, "_nameplate", text);
                 SerializedObject so = new SerializedObject(identity);
