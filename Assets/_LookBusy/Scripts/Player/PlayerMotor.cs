@@ -100,6 +100,12 @@ namespace LookBusy.Player
         public bool IsSliding => _slideTimer > 0f;
         /// <summary>0..1 how far into the slide pose. Valid on every machine (read from head height).</summary>
         public float SlideAmount { get; private set; }
+        /// <summary>
+        /// Slide and landing roll are parkour moves only Fireable employees get (they turn into
+        /// parkour stars while running from the boss). Milestone 1's strike system sets this.
+        /// Until then, F1 toggles it for testing.
+        /// </summary>
+        public bool ParkourUnlocked { get; set; }
         /// <summary>True during a landing roll (owner only).</summary>
         public bool IsRolling => _rollTimer > 0f;
 
@@ -146,6 +152,13 @@ namespace LookBusy.Player
         private void Update()
         {
             if (!IsOwner) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (PlayerInputReader.Pressed(KeyCode.F1))
+            {
+                ParkourUnlocked = !ParkourUnlocked;
+                Debug.Log("[LookBusy] Parkour (slide/roll) " + (ParkourUnlocked ? "ON" : "OFF") + " - dev toggle");
+            }
+#endif
             Look();
             UpdateCrouch();
             Move();
@@ -164,9 +177,9 @@ namespace LookBusy.Player
             bool crouchStarted = IsCrouching && !_wasCrouching;
             _wasCrouching = IsCrouching;
             // Crouch in the middle of a running jump -> roll when you land.
-            if (crouchStarted && !_controller.isGrounded && _horizontalVelocity.magnitude >= _rollMinSpeed)
+            if (ParkourUnlocked && crouchStarted && !_controller.isGrounded && _horizontalVelocity.magnitude >= _rollMinSpeed)
                 _rollQueued = true;
-            if (crouchStarted && !IsSliding && !IsRolling && _slideCooldownTimer <= 0f && _controller.isGrounded
+            if (ParkourUnlocked && crouchStarted && !IsSliding && !IsRolling && _slideCooldownTimer <= 0f && _controller.isGrounded
                 && _horizontalVelocity.magnitude >= _slideMinSpeed)
             {
                 float boosted = Mathf.Min(_horizontalVelocity.magnitude * _slideBoost, _slideMaxSpeed);

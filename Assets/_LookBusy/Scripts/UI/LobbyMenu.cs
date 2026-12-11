@@ -144,7 +144,12 @@ namespace LookBusy.UI
                 if (v != null && v.IsSpeaking) GUI.Label(new Rect(16, h - 40, 200, 24), "● Talking");
                 else if (PlayerVoice.Muted) GUI.Label(new Rect(16, h - 40, 200, 24), "Mic muted");
             }
-            GUI.Label(new Rect(16, 10, 400, 24), "Esc: menu   Tab: players   Ctrl/C: crouch   V: push-to-talk");
+            GUI.Label(new Rect(16, 10, 600, 24), "Esc: menu   Tab: players   Ctrl/C: crouch   V: push-to-talk");
+            if (me != null)
+            {
+                Player.PlayerMotor motor = me.GetComponent<Player.PlayerMotor>();
+                if (motor != null && motor.ParkourUnlocked) GUI.Label(new Rect(16, 32, 600, 24), "PARKOUR MODE (F1 dev toggle)");
+            }
         }
 
         private void EnsureStyles()
