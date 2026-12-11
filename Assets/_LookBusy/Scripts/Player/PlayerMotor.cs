@@ -56,6 +56,11 @@ namespace LookBusy.Player
         [SerializeField] private float _slideCameraRoll = 7f;
         [SerializeField] private float _slideFovKick = 8f;
 
+        [Header("Roll (run, jump, crouch in the air)")]
+        [SerializeField] private float _rollMinSpeed = 4.5f;
+        [SerializeField] private float _rollDuration = 0.55f;
+        [SerializeField] private float _rollEyeHeight = 0.95f; // keep at crouch height so remotes don't read it as a slide
+
         [Header("Look")]
         [SerializeField] private float _mouseSensitivity = 2.0f;
         [SerializeField] private float _minPitch = -85f;
@@ -75,6 +80,10 @@ namespace LookBusy.Player
         private AudioSource _sfx;
         private bool _slideSoundPlayed;
         private static AudioClip _slideClip;
+        private bool _rollQueued;
+        private float _rollTimer;
+        private float _remoteRollTimer;
+        private bool _wasGrounded = true;
 
         /// <summary>External speed multiplier (e.g. boss coffee later). 1 = normal.</summary>
         public float SpeedMultiplier { get; set; } = 1f;
@@ -91,6 +100,8 @@ namespace LookBusy.Player
         public bool IsSliding => _slideTimer > 0f;
         /// <summary>0..1 how far into the slide pose. Valid on every machine (read from head height).</summary>
         public float SlideAmount { get; private set; }
+        /// <summary>True during a landing roll (owner only).</summary>
+        public bool IsRolling => _rollTimer > 0f;
 
         private void Awake()
         {
@@ -152,7 +163,10 @@ namespace LookBusy.Player
             _slideCooldownTimer -= Time.deltaTime;
             bool crouchStarted = IsCrouching && !_wasCrouching;
             _wasCrouching = IsCrouching;
-            if (crouchStarted && !IsSliding && _slideCooldownTimer <= 0f && _controller.isGrounded
+            // Crouch in the middle of a running jump -> roll when you land.
+            if (crouchStarted && !_controller.isGrounded && _horizontalVelocity.magnitude >= _rollMinSpeed)
+                _rollQueued = true;
+            if (crouchStarted && !IsSliding && !IsRolling && _slideCooldownTimer <= 0f && _controller.isGrounded
                 && _horizontalVelocity.magnitude >= _slideMinSpeed)
             {
                 float boosted = Mathf.Min(_horizontalVelocity.magnitude * _slideBoost, _slideMaxSpeed);
@@ -166,7 +180,8 @@ namespace LookBusy.Player
                 if (!IsCrouching || tooSlow || _slideTimer <= 0f) EndSlide();
             }
 
-            float target = IsSliding ? _slideEyeHeight : IsCrouching ? _crouchEyeHeight : _standEyeHeight;
+            if (IsRolling) _rollTimer -= Time.deltaTime;
+            float target = IsRolling ? _rollEyeHeight : IsSliding ? _slideEyeHeight : IsCrouching ? _crouchEyeHeight : _standEyeHeight;
             _eyeHeight = Mathf.MoveTowards(_eyeHeight, target, _crouchTransitionSpeed * Time.deltaTime);
             if (_head != null)
             {
@@ -199,6 +214,12 @@ namespace LookBusy.Player
             // Lean the camera a little while sliding, and widen the view for a sense of speed.
             _roll = Mathf.MoveTowards(_roll, IsSliding ? _slideCameraRoll : 0f, 60f * Time.deltaTime);
             if (_head != null) _head.localRotation = Quaternion.Euler(_pitch, 0f, _roll);
+            // The roll spins only the camera (not the networked head), others see it via RpcRoll.
+            if (_camera != null)
+            {
+                float spin = IsRolling ? 360f * (1f - _rollTimer / _rollDuration) : 0f;
+                _camera.transform.localRotation = Quaternion.Euler(spin, 0f, 0f);
+            }
             if (_camera != null && _baseFov > 0f)
                 _camera.fieldOfView = Mathf.MoveTowards(_camera.fieldOfView, _baseFov + (IsSliding ? _slideFovKick : 0f), 60f * Time.deltaTime);
         }
@@ -206,6 +227,18 @@ namespace LookBusy.Player
         private void Move()
         {
             bool grounded = _controller.isGrounded;
+            bool justLanded = grounded && !_wasGrounded;
+            _wasGrounded = grounded;
+            if (justLanded)
+            {
+                if (_rollQueued && _horizontalVelocity.magnitude >= _rollMinSpeed)
+                {
+                    _rollTimer = _rollDuration;
+                    if (IsSliding) EndSlide();
+                    ServerRoll();
+                }
+                _rollQueued = false;
+            }
             if (grounded && _verticalVelocity < 0f) _verticalVelocity = -2f; // keeps us snapped to the floor
 
             Vector2 input = MovementEnabled ? PlayerInputReader.Move : Vector2.zero;
@@ -213,7 +246,11 @@ namespace LookBusy.Player
             float speed = baseSpeed * SpeedMultiplier;
             Vector3 wishDir = transform.right * input.x + transform.forward * input.y;
 
-            if (grounded && IsSliding)
+            if (grounded && IsRolling)
+            {
+                // Rolling: momentum carries straight through, no steering until you're back up.
+            }
+            else if (grounded && IsSliding)
             {
                 // Sliding: no acceleration from input, just friction bleeding off speed.
                 float v = Mathf.Max(0f, _horizontalVelocity.magnitude - _slideFriction * Time.deltaTime);
@@ -236,7 +273,7 @@ namespace LookBusy.Player
 
             // Crouch-jumping is allowed: jump while crouched (or crouch mid-air) to tuck over things.
             // Jumping out of a slide keeps the slide speed (slide-jump).
-            if (MovementEnabled && grounded && PlayerInputReader.JumpPressed)
+            if (MovementEnabled && grounded && !IsRolling && PlayerInputReader.JumpPressed)
             {
                 _verticalVelocity = Mathf.Sqrt(_jumpHeight * -2f * _gravity);
                 if (IsSliding) EndSlide();
@@ -246,6 +283,16 @@ namespace LookBusy.Player
             Vector3 velocity = _horizontalVelocity + Vector3.up * _verticalVelocity;
             CollisionFlags hit = _controller.Move(velocity * Time.deltaTime);
             if ((hit & CollisionFlags.Above) != 0 && _verticalVelocity > 0f) _verticalVelocity = 0f; // bonk
+        }
+
+        [ServerRpc]
+        private void ServerRoll() => ObserversRoll();
+
+        [ObserversRpc(ExcludeOwner = true)]
+        private void ObserversRoll()
+        {
+            _remoteRollTimer = _rollDuration;
+            if (_sfx != null) _sfx.PlayOneShot(SlideClip, 0.5f);
         }
 
         /// <summary>Owner-side teleport (spawn points, respawn after falling out of the map).</summary>
@@ -305,7 +352,13 @@ namespace LookBusy.Player
                 scale.y = height * 0.5f; // Unity's capsule is 2 units tall
                 _body.localScale = scale;
                 _body.localPosition = new Vector3(0f, height * 0.5f, 0f);
-                _body.localRotation = Quaternion.Euler(-25f * SlideAmount, 0f, 0f); // lean back, feet first
+                float spin = 0f;
+                if (_remoteRollTimer > 0f)
+                {
+                    _remoteRollTimer -= Time.deltaTime;
+                    spin = 360f * (1f - Mathf.Max(0f, _remoteRollTimer) / _rollDuration);
+                }
+                _body.localRotation = Quaternion.Euler(-25f * SlideAmount + spin, 0f, 0f); // lean back / tumble
             }
         }
 
