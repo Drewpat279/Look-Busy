@@ -27,6 +27,8 @@ namespace LookBusy.Player
         [SerializeField] private float _walkSpeed = 4.2f;
         [SerializeField] private float _sprintSpeed = 6.8f;
         [SerializeField] private float _acceleration = 40f;
+        [Tooltip("How fast you can steer in the air. Low = jumps keep their momentum.")]
+        [SerializeField] private float _airAcceleration = 8f;
         [SerializeField] private float _jumpHeight = 1.0f;
         [SerializeField] private float _gravity = -20f;
 
@@ -38,6 +40,8 @@ namespace LookBusy.Player
         [SerializeField] private float _crouchEyeHeight = 0.95f;
         [SerializeField] private float _crouchSpeed = 2.2f;
         [SerializeField] private float _crouchTransitionSpeed = 8f;
+        [Tooltip("How quickly crouching bleeds off run speed. Low = a short slide, so run + crouch-jump keeps momentum.")]
+        [SerializeField] private float _crouchSlowdown = 6f;
 
         [Header("Look")]
         [SerializeField] private float _mouseSensitivity = 2.0f;
@@ -146,15 +150,31 @@ namespace LookBusy.Player
             Vector2 input = MovementEnabled ? PlayerInputReader.Move : Vector2.zero;
             float baseSpeed = IsCrouching ? _crouchSpeed : (PlayerInputReader.SprintHeld ? _sprintSpeed : _walkSpeed);
             float speed = baseSpeed * SpeedMultiplier;
-            Vector3 wish = (transform.right * input.x + transform.forward * input.y) * speed;
-            _horizontalVelocity = Vector3.MoveTowards(_horizontalVelocity, wish, _acceleration * Time.deltaTime);
+            Vector3 wishDir = transform.right * input.x + transform.forward * input.y;
 
-            if (MovementEnabled && grounded && !IsCrouching && PlayerInputReader.JumpPressed)
+            if (grounded)
+            {
+                // Crouching from a run slows you gently instead of instantly (a little slide).
+                float accel = IsCrouching && _horizontalVelocity.magnitude > speed ? _crouchSlowdown : _acceleration;
+                _horizontalVelocity = Vector3.MoveTowards(_horizontalVelocity, wishDir * speed, accel * Time.deltaTime);
+            }
+            else if (wishDir.sqrMagnitude > 0.0001f)
+            {
+                // In the air you keep your run-up speed. Input only steers: you can't slow below the
+                // speed you jumped with, and crouching mid-air doesn't cost you speed either.
+                float airSpeed = Mathf.Max(_horizontalVelocity.magnitude, speed);
+                _horizontalVelocity = Vector3.MoveTowards(_horizontalVelocity, wishDir * airSpeed, _airAcceleration * Time.deltaTime);
+            }
+            // No input in the air: momentum carries untouched.
+
+            // Crouch-jumping is allowed: jump while crouched (or crouch mid-air) to tuck over things.
+            if (MovementEnabled && grounded && PlayerInputReader.JumpPressed)
                 _verticalVelocity = Mathf.Sqrt(_jumpHeight * -2f * _gravity);
             _verticalVelocity += _gravity * Time.deltaTime;
 
             Vector3 velocity = _horizontalVelocity + Vector3.up * _verticalVelocity;
-            _controller.Move(velocity * Time.deltaTime);
+            CollisionFlags hit = _controller.Move(velocity * Time.deltaTime);
+            if ((hit & CollisionFlags.Above) != 0 && _verticalVelocity > 0f) _verticalVelocity = 0f; // bonk
         }
 
         /// <summary>Owner-side teleport (spawn points, respawn after falling out of the map).</summary>
