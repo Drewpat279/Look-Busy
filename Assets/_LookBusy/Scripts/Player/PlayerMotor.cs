@@ -58,7 +58,7 @@ namespace LookBusy.Player
 
         [Header("Roll (run, jump, crouch in the air)")]
         [SerializeField] private float _rollMinSpeed = 4.5f;
-        [SerializeField] private float _rollDuration = 0.55f;
+        [SerializeField] private float _rollDuration = 0.4f;
         [SerializeField] private float _rollEyeHeight = 0.95f; // keep at crouch height so remotes don't read it as a slide
 
         [Header("Look")]
@@ -230,7 +230,7 @@ namespace LookBusy.Player
             // The roll spins only the camera (not the networked head), others see it via RpcRoll.
             if (_camera != null)
             {
-                float spin = IsRolling ? 360f * (1f - _rollTimer / _rollDuration) : 0f;
+                float spin = IsRolling ? RollSpin(1f - _rollTimer / _rollDuration) : 0f;
                 _camera.transform.localRotation = Quaternion.Euler(spin, 0f, 0f);
             }
             if (_camera != null && _baseFov > 0f)
@@ -296,6 +296,13 @@ namespace LookBusy.Player
             Vector3 velocity = _horizontalVelocity + Vector3.up * _verticalVelocity;
             CollisionFlags hit = _controller.Move(velocity * Time.deltaTime);
             if ((hit & CollisionFlags.Above) != 0 && _verticalVelocity > 0f) _verticalVelocity = 0f; // bonk
+        }
+
+        /// <summary>Eased 0..360 spin: quick through the middle, soft at the start and end, so it reads smooth.</summary>
+        private static float RollSpin(float t)
+        {
+            t = Mathf.Clamp01(t);
+            return 360f * (t * t * (3f - 2f * t));
         }
 
         [ServerRpc]
@@ -369,7 +376,7 @@ namespace LookBusy.Player
                 if (_remoteRollTimer > 0f)
                 {
                     _remoteRollTimer -= Time.deltaTime;
-                    spin = 360f * (1f - Mathf.Max(0f, _remoteRollTimer) / _rollDuration);
+                    spin = RollSpin(1f - Mathf.Max(0f, _remoteRollTimer) / _rollDuration);
                 }
                 _body.localRotation = Quaternion.Euler(-25f * SlideAmount + spin, 0f, 0f); // lean back / tumble
             }
