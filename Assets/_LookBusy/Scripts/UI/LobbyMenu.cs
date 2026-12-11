@@ -1,0 +1,157 @@
+using LookBusy.Net;
+using LookBusy.Player;
+using LookBusy.Steam;
+using LookBusy.Voice;
+using UnityEngine;
+
+namespace LookBusy.UI
+{
+    /// <summary>
+    /// Bare-bones menu drawn with Unity's immediate-mode GUI (OnGUI). Ugly but needs no prefabs,
+    /// fonts or canvases, which is perfect for a spike. A real UI comes later.
+    /// Esc opens/closes the menu while playing. Hold Tab for the player list.
+    /// </summary>
+    public sealed class LobbyMenu : MonoBehaviour
+    {
+        [SerializeField] private NetworkLauncher _launcher;
+
+        private bool _menuOpen = true;
+        private string _lanAddress = "localhost";
+        private GUIStyle _title;
+        private GUIStyle _box;
+        private PlayerIdentity _lastLocal;
+
+        private void Update()
+        {
+            bool running = _launcher != null && _launcher.IsRunning;
+            if (!running && !_menuOpen) SetMenu(true);
+            // Our player just spawned: close the menu and drop into the game.
+            if (PlayerIdentity.Local != _lastLocal)
+            {
+                _lastLocal = PlayerIdentity.Local;
+                if (_lastLocal != null) SetMenu(false);
+            }
+            if (running && PlayerInputReader.MenuPressed) SetMenu(!_menuOpen);
+            // Click back into the game to re-lock the mouse.
+            if (running && !_menuOpen && Cursor.lockState != CursorLockMode.Locked && PlayerInputReader.MousePressed(0))
+                PlayerInputReader.SetCursorLocked(true);
+        }
+
+        private void SetMenu(bool open)
+        {
+            _menuOpen = open;
+            bool inGame = _launcher != null && _launcher.IsRunning && PlayerIdentity.Local != null;
+            PlayerInputReader.SetCursorLocked(!open && inGame);
+        }
+
+        private void OnGUI()
+        {
+            EnsureStyles();
+            float scale = Mathf.Max(1f, Screen.height / 900f);
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            float w = Screen.width / scale, h = Screen.height / scale;
+
+            DrawHud(w, h);
+            if (PlayerInputReader.ScoreboardHeld || _menuOpen) DrawPlayerList(w);
+            if (_menuOpen) DrawMenu(w, h);
+        }
+
+        private void DrawMenu(float w, float h)
+        {
+            Rect r = new Rect(w / 2 - 210, h / 2 - 230, 420, 460);
+            GUILayout.BeginArea(r, _box);
+            GUILayout.Label("LOOK BUSY  (stack spike)", _title);
+
+            string steam = SteamBootstrap.Initialized
+                ? $"Steam: {SteamBootstrap.LocalName}"
+                : $"Steam: offline. {SteamBootstrap.InitError}";
+            GUILayout.Label(steam);
+            GUILayout.Label("Network: " + (_launcher != null ? _launcher.Status : "missing launcher"));
+            if (SteamLobby.Instance != null && !string.IsNullOrEmpty(SteamLobby.Instance.Status))
+                GUILayout.Label("Lobby: " + SteamLobby.Instance.Status);
+            GUILayout.Space(8);
+
+            bool running = _launcher != null && _launcher.IsRunning;
+            if (!running)
+            {
+                GUI.enabled = SteamBootstrap.Initialized;
+                if (GUILayout.Button("Host on Steam", GUILayout.Height(36)))
+                    SteamLobby.Instance.HostLobby();
+                GUI.enabled = true;
+                GUILayout.Label("Friends join with Shift+Tab > Friends > right-click you > Join Game, or from your invite.");
+                GUILayout.Space(10);
+
+                GUILayout.Label("LAN test (two copies on one PC, or same network):");
+                if (GUILayout.Button("Host LAN test")) _launcher.StartLanHost();
+                GUILayout.BeginHorizontal();
+                _lanAddress = GUILayout.TextField(_lanAddress, GUILayout.Width(220));
+                if (GUILayout.Button("Join LAN")) _launcher.JoinLan(_lanAddress);
+                GUILayout.EndHorizontal();
+            }
+            else
+            {
+                if (_launcher.CurrentMode == NetworkLauncher.Mode.Steam && SteamLobby.Instance != null && SteamLobby.Instance.InLobby)
+                {
+                    if (GUILayout.Button("Invite friends (Steam overlay)", GUILayout.Height(32)))
+                        SteamLobby.Instance.OpenInviteOverlay();
+                }
+                if (GUILayout.Button("Back to game (Esc)", GUILayout.Height(32))) SetMenu(false);
+                if (GUILayout.Button(_launcher.IsHost ? "Stop hosting" : "Leave")) { _launcher.Leave(); SteamLobby.Instance?.LeaveLobby(); }
+            }
+
+            GUILayout.Space(10);
+            GUILayout.Label("Voice");
+            if (!SteamBootstrap.Initialized) GUILayout.Label("(needs Steam)");
+            PlayerVoice.Mode = GUILayout.Toggle(PlayerVoice.Mode == PlayerVoice.MicMode.PushToTalk, " Push-to-talk (hold V)")
+                ? PlayerVoice.MicMode.PushToTalk : PlayerVoice.MicMode.Open;
+            PlayerVoice.Muted = GUILayout.Toggle(PlayerVoice.Muted, " Mute my mic");
+            PlayerVoice.MicTest = GUILayout.Toggle(PlayerVoice.MicTest, " Mic test (hear myself)");
+
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("Quit")) Application.Quit();
+            GUILayout.EndArea();
+        }
+
+        private void DrawPlayerList(float w)
+        {
+            if (PlayerIdentity.All.Count == 0) return;
+            Rect r = new Rect(w - 250, 10, 240, 30 + PlayerIdentity.All.Count * 24);
+            GUILayout.BeginArea(r, _box);
+            GUILayout.Label($"Players ({PlayerIdentity.All.Count}/{SteamLobby.MaxPlayers})");
+            foreach (PlayerIdentity p in PlayerIdentity.All)
+            {
+                if (p == null) continue;
+                PlayerVoice v = p.GetComponent<PlayerVoice>();
+                string talk = v != null && v.IsSpeaking ? "  [talking]" : "";
+                Color old = GUI.color;
+                GUI.color = p.Color;
+                GUILayout.Label(p.DisplayName + (p == PlayerIdentity.Local ? " (you)" : "") + talk);
+                GUI.color = old;
+            }
+            GUILayout.EndArea();
+        }
+
+        private void DrawHud(float w, float h)
+        {
+            if (_launcher == null || !_launcher.IsRunning || _menuOpen) return;
+            // Crosshair
+            GUI.Label(new Rect(w / 2 - 5, h / 2 - 11, 20, 22), "+");
+            // Talking indicator for yourself
+            PlayerIdentity me = PlayerIdentity.Local;
+            if (me != null)
+            {
+                PlayerVoice v = me.GetComponent<PlayerVoice>();
+                if (v != null && v.IsSpeaking) GUI.Label(new Rect(16, h - 40, 200, 24), "● Talking");
+                else if (PlayerVoice.Muted) GUI.Label(new Rect(16, h - 40, 200, 24), "Mic muted");
+            }
+            GUI.Label(new Rect(16, 10, 400, 24), "Esc: menu   Tab: players   V: push-to-talk");
+        }
+
+        private void EnsureStyles()
+        {
+            if (_title != null) return;
+            _title = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            _box = new GUIStyle(GUI.skin.box) { padding = new RectOffset(14, 14, 12, 12) };
+        }
+    }
+}
