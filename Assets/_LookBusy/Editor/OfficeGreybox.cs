@@ -49,6 +49,7 @@ namespace LookBusy.EditorTools
             BuildCentralHall(Group("CentralHall", office));
             BuildWestBay(Group("WestBay", office));
             BuildEastBay(Group("EastBay", office));
+            BuildFrontEntrance(Group("FrontEntrance", office));
             return office;
         }
 
@@ -64,7 +65,8 @@ namespace LookBusy.EditorTools
             Box("SouthAisleFloor", p, new Vector3(0f, -0.01f, -14f), new Vector3(w * 2f, 0.02f, 4f), "Hall", collider: false);
 
             Wall("WallNorth", p, new Vector2(-w, d), new Vector2(w, d), h, t, "Wall");
-            Wall("WallSouth", p, new Vector2(-w, -d), new Vector2(w, -d), h, t, "Wall");
+            // Front door gap in the middle of the south wall (x -1.2..1.2), lined up with the central hall.
+            Wall("WallSouth", p, new Vector2(-w, -d), new Vector2(w, -d), h, t, "Wall", new Vector2(w - 1.2f, 2.4f));
             Wall("WallWest", p, new Vector2(-w, -d), new Vector2(-w, d), h, t, "Wall");
             Wall("WallEast", p, new Vector2(w, -d), new Vector2(w, d), h, t, "Wall");
 
@@ -256,6 +258,59 @@ namespace LookBusy.EditorTools
                     seat.transform.localRotation = Quaternion.Euler(0f, side > 0 ? 180f : 0f, 0f);
                 }
             }
+        }
+
+        /// <summary>
+        /// The front door. It never opens for normal players. When an employee gets fired
+        /// (third strike, Milestone 1) the door bursts open and they're launched through it as a
+        /// ragdoll onto the sidewalk, where they spend the rest of the round as a fired player.
+        /// The firing code looks these objects up by name: FrontDoor/LeftPanel, FrontDoor/RightPanel,
+        /// FiredLaunchPoint, FiredLandingZone.
+        /// </summary>
+        private static void BuildFrontEntrance(Transform p)
+        {
+            float d = HalfDepth;
+
+            // Door: two panels hinged at the outer edges so they can swing outward later.
+            Transform door = Group("FrontDoor", p);
+            door.localPosition = new Vector3(0f, 0f, -d);
+            foreach (int side in new[] { -1, 1 })
+            {
+                Transform hinge = Group(side < 0 ? "LeftPanel" : "RightPanel", door);
+                hinge.localPosition = new Vector3(side * 1.2f, 0f, 0f);
+                GameObject panel = Box("Panel", hinge, new Vector3(-side * 0.6f, 0f, 0f), new Vector3(1.18f, DoorHeight - 0.02f, 0.1f), "Dark", isStatic: false);
+                Box("Handle", hinge, new Vector3(-side * 1.05f, 1.0f, 0.08f), new Vector3(0.05f, 0.3f, 0.05f), "Cabinet", collider: false, isStatic: false);
+                panel.name = "Panel";
+            }
+            Box("ExitSign", p, new Vector3(0f, 2.5f, -d + 0.15f), new Vector3(0.8f, 0.25f, 0.08f), "Plant", collider: false);
+            Box("WelcomeMat", p, new Vector3(0f, -0.005f, -d + 1.2f), new Vector3(2.2f, 0.02f, 1.2f), "Boss", collider: false);
+
+            // Where a fired employee starts their launch (just inside, facing out), and where they land.
+            GameObject launch = new GameObject("FiredLaunchPoint");
+            launch.transform.SetParent(p, false);
+            launch.transform.localPosition = new Vector3(0f, 1.0f, -d + 2.5f);
+            launch.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            GameObject landing = new GameObject("FiredLandingZone");
+            landing.transform.SetParent(p, false);
+            landing.transform.localPosition = new Vector3(0f, 0f, -d - 6f);
+
+            // Outside: sidewalk and a strip of lawn, fenced in by invisible walls so ragdolls stay in the map.
+            Box("Sidewalk", p, new Vector3(0f, -0.2f, -d - 2.5f), new Vector3(20f, 0.2f, 5f), "Cabinet");
+            Box("Lawn", p, new Vector3(0f, -0.25f, -d - 8f), new Vector3(20f, 0.2f, 6f), "Plant");
+            Box("Curb", p, new Vector3(0f, -0.05f, -d - 5.1f), new Vector3(20f, 0.15f, 0.2f), "Wall");
+            InvisibleWall(p, new Vector3(0f, 0f, -d - 11f), new Vector3(20f, 6f, 0.2f));
+            InvisibleWall(p, new Vector3(-10f, 0f, -d - 5.5f), new Vector3(0.2f, 6f, 11f));
+            InvisibleWall(p, new Vector3(10f, 0f, -d - 5.5f), new Vector3(0.2f, 6f, 11f));
+            Cylinder("Tree", p, new Vector3(-6f, 0f, -d - 8f), 0.4f, 2.5f, "Desk");
+            Box("TreeTop", p, new Vector3(-6f, 2.3f, -d - 8f), new Vector3(2f, 1.8f, 2f), "Plant", collider: false);
+            Box("Bench", p, new Vector3(5f, 0f, -d - 3.5f), new Vector3(2f, 0.45f, 0.6f), "Desk");
+        }
+
+        private static void InvisibleWall(Transform parent, Vector3 bottomCenter, Vector3 size)
+        {
+            GameObject go = Box("InvisibleWall", parent, bottomCenter, size, "Wall");
+            Object.DestroyImmediate(go.GetComponent<MeshRenderer>());
+            Object.DestroyImmediate(go.GetComponent<MeshFilter>());
         }
 
         /// <summary>Six spawn points along the north hall, facing south toward the bays.</summary>
