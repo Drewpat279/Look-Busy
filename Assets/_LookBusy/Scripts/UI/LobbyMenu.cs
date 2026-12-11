@@ -148,8 +148,27 @@ namespace LookBusy.UI
             if (me != null)
             {
                 Player.PlayerMotor motor = me.GetComponent<Player.PlayerMotor>();
-                if (motor != null && motor.ParkourUnlocked) GUI.Label(new Rect(16, 32, 600, 24), "PARKOUR MODE (F1 dev toggle)");
+                if (motor != null)
+                {
+                    string dev = (motor.ParkourUnlocked ? "PARKOUR (F1)  " : "") + (motor.IsBoss ? "BOSS STATS (F2)" : "");
+                    if (dev.Length > 0) GUI.Label(new Rect(16, 32, 600, 24), dev);
+                    DrawStaminaBar(w, h, motor);
+                }
             }
+        }
+
+        private static void DrawStaminaBar(float w, float h, Player.PlayerMotor motor)
+        {
+            float fill = motor.Stamina01;
+            if (fill >= 0.999f && !motor.IsExhausted) return; // hide when full
+            Rect back = new Rect(w / 2 - 100, h - 40, 200, 10);
+            Color old = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.5f);
+            GUI.DrawTexture(back, Texture2D.whiteTexture);
+            GUI.color = motor.IsExhausted ? new Color(0.9f, 0.3f, 0.25f) : new Color(0.95f, 0.85f, 0.3f);
+            GUI.DrawTexture(new Rect(back.x, back.y, back.width * fill, back.height), Texture2D.whiteTexture);
+            GUI.color = old;
+            if (motor.IsExhausted) GUI.Label(new Rect(w / 2 - 40, h - 62, 200, 22), "out of breath...");
         }
 
         private void EnsureStyles()

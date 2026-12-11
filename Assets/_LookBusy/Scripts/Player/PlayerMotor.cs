@@ -32,6 +32,24 @@ namespace LookBusy.Player
         [SerializeField] private float _jumpHeight = 1.0f;
         [SerializeField] private float _gravity = -20f;
 
+        [Header("Stamina")]
+        [Tooltip("Seconds of sprinting from full for employees.")]
+        [SerializeField] private float _employeeStamina = 5f;
+        [Tooltip("Seconds of sprinting from full for the boss (longer than employees).")]
+        [SerializeField] private float _bossStamina = 8f;
+        [Tooltip("Boss sprint speed multiplier (slightly faster than employees).")]
+        [SerializeField] private float _bossSprintBonus = 1.08f;
+        [SerializeField] private float _staminaRegenPerSecond = 0.8f;
+        [Tooltip("Seconds after you stop spending stamina before it starts coming back.")]
+        [SerializeField] private float _staminaRegenDelay = 1.0f;
+        [Tooltip("Once you run dry, you can't sprint again until stamina refills to this fraction.")]
+        [SerializeField] private float _exhaustedRecoverFraction = 0.35f;
+        [Tooltip("Walking speed while exhausted (huffing and puffing).")]
+        [SerializeField] private float _tiredWalkSpeed = 3.2f;
+        [SerializeField] private float _jumpStaminaCost = 0.25f;
+        [SerializeField] private float _slideStaminaCost = 1.0f;
+        [SerializeField] private float _rollStaminaCost = 0.75f;
+
         [Header("Crouch")]
         [SerializeField] private Transform _body;
         [SerializeField] private float _standHeight = 1.8f;
@@ -84,6 +102,8 @@ namespace LookBusy.Player
         private float _rollTimer;
         private float _remoteRollTimer;
         private bool _wasGrounded = true;
+        private float _stamina = -1f;
+        private float _regenWait;
 
         /// <summary>External speed multiplier (e.g. boss coffee later). 1 = normal.</summary>
         public float SpeedMultiplier { get; set; } = 1f;
@@ -106,6 +126,15 @@ namespace LookBusy.Player
         /// Until then, F1 toggles it for testing.
         /// </summary>
         public bool ParkourUnlocked { get; set; }
+        /// <summary>The boss sprints a bit faster and longer. Set by the role system (F2 toggles it for testing).</summary>
+        public bool IsBoss { get; set; }
+        public float MaxStamina => IsBoss ? _bossStamina : _employeeStamina;
+        /// <summary>0..1 for the HUD bar (owner only).</summary>
+        public float Stamina01 => MaxStamina > 0f ? Mathf.Clamp01(_stamina / MaxStamina) : 1f;
+        /// <summary>Ran out of stamina and still recovering: no sprinting, slower walk.</summary>
+        public bool IsExhausted { get; private set; }
+        public bool IsSprinting { get; private set; }
+
         /// <summary>True during a landing roll (owner only).</summary>
         public bool IsRolling => _rollTimer > 0f;
 
@@ -158,6 +187,11 @@ namespace LookBusy.Player
                 ParkourUnlocked = !ParkourUnlocked;
                 Debug.Log("[LookBusy] Parkour (slide/roll) " + (ParkourUnlocked ? "ON" : "OFF") + " - dev toggle");
             }
+            if (PlayerInputReader.Pressed(KeyCode.F2))
+            {
+                IsBoss = !IsBoss;
+                Debug.Log("[LookBusy] Boss movement stats " + (IsBoss ? "ON" : "OFF") + " - dev toggle");
+            }
 #endif
             Look();
             UpdateCrouch();
@@ -177,10 +211,11 @@ namespace LookBusy.Player
             bool crouchStarted = IsCrouching && !_wasCrouching;
             _wasCrouching = IsCrouching;
             // Crouch in the middle of a running jump -> roll when you land.
-            if (ParkourUnlocked && crouchStarted && !_controller.isGrounded && _horizontalVelocity.magnitude >= _rollMinSpeed)
+            if (ParkourUnlocked && crouchStarted && !_controller.isGrounded && _horizontalVelocity.magnitude >= _rollMinSpeed
+                && _stamina >= _rollStaminaCost)
                 _rollQueued = true;
             if (ParkourUnlocked && crouchStarted && !IsSliding && !IsRolling && _slideCooldownTimer <= 0f && _controller.isGrounded
-                && _horizontalVelocity.magnitude >= _slideMinSpeed)
+                && _horizontalVelocity.magnitude >= _slideMinSpeed && TrySpendStamina(_slideStaminaCost))
             {
                 float boosted = Mathf.Min(_horizontalVelocity.magnitude * _slideBoost, _slideMaxSpeed);
                 _horizontalVelocity = _horizontalVelocity.normalized * boosted;
@@ -247,6 +282,7 @@ namespace LookBusy.Player
                 if (_rollQueued && _horizontalVelocity.magnitude >= _rollMinSpeed)
                 {
                     _rollTimer = _rollDuration;
+                    TrySpendStamina(_rollStaminaCost);
                     if (IsSliding) EndSlide();
                     ServerRoll();
                 }
@@ -255,7 +291,10 @@ namespace LookBusy.Player
             if (grounded && _verticalVelocity < 0f) _verticalVelocity = -2f; // keeps us snapped to the floor
 
             Vector2 input = MovementEnabled ? PlayerInputReader.Move : Vector2.zero;
-            float baseSpeed = IsCrouching ? _crouchSpeed : (PlayerInputReader.SprintHeld ? _sprintSpeed : _walkSpeed);
+            UpdateStamina(input);
+            float sprintSpeed = _sprintSpeed * (IsBoss ? _bossSprintBonus : 1f);
+            float walkSpeed = IsExhausted ? _tiredWalkSpeed : _walkSpeed;
+            float baseSpeed = IsCrouching ? _crouchSpeed : (IsSprinting ? sprintSpeed : walkSpeed);
             float speed = baseSpeed * SpeedMultiplier;
             Vector3 wishDir = transform.right * input.x + transform.forward * input.y;
 
@@ -289,6 +328,7 @@ namespace LookBusy.Player
             if (MovementEnabled && grounded && !IsRolling && PlayerInputReader.JumpPressed)
             {
                 _verticalVelocity = Mathf.Sqrt(_jumpHeight * -2f * _gravity);
+                TrySpendStamina(_jumpStaminaCost, allowPartial: true);
                 if (IsSliding) EndSlide();
             }
             _verticalVelocity += _gravity * Time.deltaTime;
@@ -296,6 +336,47 @@ namespace LookBusy.Player
             Vector3 velocity = _horizontalVelocity + Vector3.up * _verticalVelocity;
             CollisionFlags hit = _controller.Move(velocity * Time.deltaTime);
             if ((hit & CollisionFlags.Above) != 0 && _verticalVelocity > 0f) _verticalVelocity = 0f; // bonk
+        }
+
+        private void UpdateStamina(Vector2 input)
+        {
+            if (_stamina < 0f) _stamina = MaxStamina;
+            _stamina = Mathf.Min(_stamina, MaxStamina);
+
+            bool wantsSprint = PlayerInputReader.SprintHeld && input.sqrMagnitude > 0.01f && !IsCrouching;
+            IsSprinting = wantsSprint && !IsExhausted && _stamina > 0f;
+
+            if (IsSprinting)
+            {
+                _stamina -= Time.deltaTime;
+                _regenWait = _staminaRegenDelay;
+                if (_stamina <= 0f)
+                {
+                    _stamina = 0f;
+                    IsExhausted = true; // ran dry: you're winded until you recover
+                }
+            }
+            else if (_regenWait > 0f)
+            {
+                _regenWait -= Time.deltaTime;
+            }
+            else
+            {
+                _stamina = Mathf.Min(MaxStamina, _stamina + _staminaRegenPerSecond * Time.deltaTime);
+            }
+
+            if (IsExhausted && _stamina >= MaxStamina * _exhaustedRecoverFraction) IsExhausted = false;
+        }
+
+        /// <summary>Spends stamina for a move. Returns false (and spends nothing) if you can't afford it.</summary>
+        private bool TrySpendStamina(float cost, bool allowPartial = false)
+        {
+            if (_stamina < 0f) _stamina = MaxStamina;
+            if (!allowPartial && _stamina < cost) return false;
+            _stamina = Mathf.Max(0f, _stamina - cost);
+            _regenWait = _staminaRegenDelay;
+            if (_stamina <= 0f) IsExhausted = true;
+            return true;
         }
 
         /// <summary>Eased 0..360 spin: quick through the middle, soft at the start and end, so it reads smooth.</summary>

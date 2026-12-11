@@ -132,6 +132,7 @@ namespace LookBusy.Player
                 case KeyCode.S: return k.sKey;
                 case KeyCode.D: return k.dKey;
                 case KeyCode.F1: return k.f1Key;
+                case KeyCode.F2: return k.f2Key;
                 default: return null;
             }
         }
