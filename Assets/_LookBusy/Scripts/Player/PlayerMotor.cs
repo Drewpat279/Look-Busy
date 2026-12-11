@@ -34,11 +34,13 @@ namespace LookBusy.Player
 
         [Header("Stamina")]
         [Tooltip("Seconds of sprinting from full for employees.")]
-        [SerializeField] private float _employeeStamina = 5f;
+        [SerializeField] private float _employeeStamina = 8f;
         [Tooltip("Seconds of sprinting from full for the boss (longer than employees).")]
-        [SerializeField] private float _bossStamina = 8f;
+        [SerializeField] private float _bossStamina = 12f;
         [Tooltip("Boss sprint speed multiplier (slightly faster than employees).")]
         [SerializeField] private float _bossSprintBonus = 1.08f;
+        [Tooltip("Boss walk speed multiplier (slightly faster than employees).")]
+        [SerializeField] private float _bossWalkBonus = 1.06f;
         [SerializeField] private float _staminaRegenPerSecond = 0.8f;
         [Tooltip("Seconds after you stop spending stamina before it starts coming back.")]
         [SerializeField] private float _staminaRegenDelay = 1.0f;
@@ -293,7 +295,7 @@ namespace LookBusy.Player
             Vector2 input = MovementEnabled ? PlayerInputReader.Move : Vector2.zero;
             UpdateStamina(input);
             float sprintSpeed = _sprintSpeed * (IsBoss ? _bossSprintBonus : 1f);
-            float walkSpeed = IsExhausted ? _tiredWalkSpeed : _walkSpeed;
+            float walkSpeed = (IsExhausted ? _tiredWalkSpeed : _walkSpeed) * (IsBoss ? _bossWalkBonus : 1f);
             float baseSpeed = IsCrouching ? _crouchSpeed : (IsSprinting ? sprintSpeed : walkSpeed);
             float speed = baseSpeed * SpeedMultiplier;
             Vector3 wishDir = transform.right * input.x + transform.forward * input.y;
