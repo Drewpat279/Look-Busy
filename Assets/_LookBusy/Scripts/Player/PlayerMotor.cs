@@ -1,4 +1,5 @@
 using FishNet.Object;
+using FishNet.Object.Synchronizing;
 using UnityEngine;
 
 namespace LookBusy.Player
@@ -51,6 +52,10 @@ namespace LookBusy.Player
         [SerializeField] private float _jumpStaminaCost = 0.25f;
         [SerializeField] private float _slideStaminaCost = 1.0f;
         [SerializeField] private float _rollStaminaCost = 0.75f;
+
+        [Header("Boss creep (hold Alt)")]
+        [Tooltip("Boss-only slow, near-silent walk. Great for sneaking, bad for covering ground.")]
+        [SerializeField] private float _bossCreepSpeed = 2.6f;
 
         [Header("Crouch")]
         [SerializeField] private Transform _body;
@@ -128,8 +133,20 @@ namespace LookBusy.Player
         /// Until then, F1 toggles it for testing.
         /// </summary>
         public bool ParkourUnlocked { get; set; }
+        /// <summary>Employees can't sprint at all until they're Fireable. The boss can always sprint (stamina permitting).</summary>
+        public bool CanSprint => IsBoss || ParkourUnlocked;
+        /// <summary>Boss is holding the creep key (owner only).</summary>
+        public bool IsCreeping { get; private set; }
         /// <summary>The boss sprints a bit faster and longer. Set by the role system (F2 toggles it for testing).</summary>
-        public bool IsBoss { get; set; }
+        public bool IsBoss => _isBoss.Value;
+        private readonly SyncVar<bool> _isBoss = new SyncVar<bool>(false);
+
+        /// <summary>Server only. The round system calls this when roles are assigned.</summary>
+        [Server]
+        public void SetBoss(bool isBoss) => _isBoss.Value = isBoss;
+
+        [ServerRpc]
+        private void ServerDevToggleBoss() => _isBoss.Value = !_isBoss.Value;
         public float MaxStamina => IsBoss ? _bossStamina : _employeeStamina;
         /// <summary>0..1 for the HUD bar (owner only).</summary>
         public float Stamina01 => MaxStamina > 0f ? Mathf.Clamp01(_stamina / MaxStamina) : 1f;
@@ -191,8 +208,8 @@ namespace LookBusy.Player
             }
             if (PlayerInputReader.Pressed(KeyCode.F2))
             {
-                IsBoss = !IsBoss;
-                Debug.Log("[LookBusy] Boss movement stats " + (IsBoss ? "ON" : "OFF") + " - dev toggle");
+                ServerDevToggleBoss();
+                Debug.Log("[LookBusy] Boss role toggled (dev). Boss gets sprint, creep (Alt) and loud dress-shoe footsteps.");
             }
 #endif
             Look();
@@ -296,7 +313,8 @@ namespace LookBusy.Player
             UpdateStamina(input);
             float sprintSpeed = _sprintSpeed * (IsBoss ? _bossSprintBonus : 1f);
             float walkSpeed = (IsExhausted ? _tiredWalkSpeed : _walkSpeed) * (IsBoss ? _bossWalkBonus : 1f);
-            float baseSpeed = IsCrouching ? _crouchSpeed : (IsSprinting ? sprintSpeed : walkSpeed);
+            IsCreeping = IsBoss && !IsSprinting && !IsCrouching && PlayerInputReader.CreepHeld;
+            float baseSpeed = IsCrouching ? _crouchSpeed : IsSprinting ? sprintSpeed : IsCreeping ? _bossCreepSpeed : walkSpeed;
             float speed = baseSpeed * SpeedMultiplier;
             Vector3 wishDir = transform.right * input.x + transform.forward * input.y;
 
@@ -345,7 +363,7 @@ namespace LookBusy.Player
             if (_stamina < 0f) _stamina = MaxStamina;
             _stamina = Mathf.Min(_stamina, MaxStamina);
 
-            bool wantsSprint = PlayerInputReader.SprintHeld && input.sqrMagnitude > 0.01f && !IsCrouching;
+            bool wantsSprint = CanSprint && PlayerInputReader.SprintHeld && input.sqrMagnitude > 0.01f && !IsCrouching;
             IsSprinting = wantsSprint && !IsExhausted && _stamina > 0f;
 
             if (IsSprinting)

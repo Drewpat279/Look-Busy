@@ -98,6 +98,7 @@ namespace LookBusy.EditorTools
 
                 // Gameplay components
                 PlayerMotor motor = root.AddComponent<PlayerMotor>();
+                root.AddComponent<Footsteps>();
                 PlayerIdentity identity = root.AddComponent<PlayerIdentity>();
                 PlayerVoice voice = root.AddComponent<PlayerVoice>();
 

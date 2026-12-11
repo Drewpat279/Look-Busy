@@ -4,8 +4,9 @@ The spike answers one question before we build gameplay on top: **do FishNet + S
 voice feel good enough for a first-person party game?** It's just walking around the greybox office
 together and talking. No rules yet.
 
-Controls: **WASD** move, **mouse** look, **Shift** sprint, **Space** jump, **Left Ctrl** (hold) or **C** (toggle) crouch, **Esc** menu,
+Controls: **WASD** move, **mouse** look, **Shift** sprint (boss and Fireable only), **Left Alt** creep (boss), **Space** jump, **Left Ctrl** (hold) or **C** (toggle) crouch, **Esc** menu,
 **Tab** player list, **V** push-to-talk (if you turn it on in the menu).
+Dev toggles until roles exist: **F1** = Fireable movement (sprint, slide, roll), **F2** = boss (synced, so others hear dress-shoe footsteps).
 
 ## Test 1: solo in the editor (5 min)
 

@@ -144,13 +144,13 @@ namespace LookBusy.UI
                 if (v != null && v.IsSpeaking) GUI.Label(new Rect(16, h - 40, 200, 24), "● Talking");
                 else if (PlayerVoice.Muted) GUI.Label(new Rect(16, h - 40, 200, 24), "Mic muted");
             }
-            GUI.Label(new Rect(16, 10, 600, 24), "Esc: menu   Tab: players   Ctrl/C: crouch   V: push-to-talk");
+            GUI.Label(new Rect(16, 10, 600, 24), "Esc: menu   Tab: players   Ctrl/C: crouch   Alt: creep (boss)   V: push-to-talk   F1/F2: dev toggles");
             if (me != null)
             {
                 Player.PlayerMotor motor = me.GetComponent<Player.PlayerMotor>();
                 if (motor != null)
                 {
-                    string dev = (motor.ParkourUnlocked ? "PARKOUR (F1)  " : "") + (motor.IsBoss ? "BOSS STATS (F2)" : "");
+                    string dev = (motor.ParkourUnlocked ? "PARKOUR (F1)  " : "") + (motor.IsBoss ? "BOSS (F2)" : "");
                     if (dev.Length > 0) GUI.Label(new Rect(16, 32, 600, 24), dev);
                     DrawStaminaBar(w, h, motor);
                 }

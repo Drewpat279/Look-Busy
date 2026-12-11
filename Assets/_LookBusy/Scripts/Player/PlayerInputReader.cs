@@ -62,6 +62,8 @@ namespace LookBusy.Player
         public static bool ScoreboardHeld => Held(KeyCode.Tab);
         /// <summary>Hold Left Ctrl to crouch.</summary>
         public static bool CrouchHeld => !GameplayBlocked && Held(KeyCode.LeftControl);
+        /// <summary>Boss only: hold Left Alt to creep (slow, near-silent).</summary>
+        public static bool CreepHeld => !GameplayBlocked && Held(KeyCode.LeftAlt);
         /// <summary>Tap C to toggle crouch.</summary>
         public static bool CrouchTogglePressed => !GameplayBlocked && Pressed(KeyCode.C);
 
@@ -115,6 +117,7 @@ namespace LookBusy.Player
                 case KeyCode.Space: return k.spaceKey;
                 case KeyCode.LeftShift: return k.leftShiftKey;
                 case KeyCode.LeftControl: return k.leftCtrlKey;
+                case KeyCode.LeftAlt: return k.leftAltKey;
                 case KeyCode.C: return k.cKey;
                 case KeyCode.E: return k.eKey;
                 case KeyCode.F: return k.fKey;
