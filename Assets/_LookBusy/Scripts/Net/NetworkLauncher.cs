@@ -1,4 +1,5 @@
 using FishNet.Managing;
+using FishNet.Object;
 using FishNet.Transporting;
 using FishNet.Transporting.Multipass;
 using FishNet.Transporting.Tugboat;
@@ -23,6 +24,8 @@ namespace LookBusy.Net
         [SerializeField] private Tugboat _tugboat;
         [SerializeField] private FishySteamworks.FishySteamworks _steam;
         [SerializeField] private ushort _lanPort = 7770;
+        [Tooltip("Networked prefab holding the RoundManager. The host spawns one when it starts.")]
+        [SerializeField] private NetworkObject _gameManagerPrefab;
 
         public static NetworkLauncher Instance { get; private set; }
         public NetworkManager NetworkManager => _networkManager;
@@ -135,6 +138,15 @@ namespace LookBusy.Net
             return 0;
         }
 
+        /// <summary>The host owns the match, so it spawns the RoundManager once the server is up.</summary>
+        private void SpawnGameManager()
+        {
+            if (_gameManagerPrefab == null) { Debug.LogError("[Net] No GameManager prefab. Re-run Look Busy > Set Up Everything."); return; }
+            if (Game.RoundManager.Instance != null) return;
+            NetworkObject nob = Instantiate(_gameManagerPrefab);
+            _networkManager.ServerManager.Spawn(nob);
+        }
+
         private void OnClientState(ClientConnectionStateArgs args)
         {
             switch (args.ConnectionState)
@@ -155,6 +167,7 @@ namespace LookBusy.Net
 
         private void OnServerState(ServerConnectionStateArgs args)
         {
+            if (args.ConnectionState == LocalConnectionState.Started) SpawnGameManager();
             if (args.ConnectionState == LocalConnectionState.Stopped && SteamLobby.Instance != null)
                 SteamLobby.Instance.LeaveLobby();
         }

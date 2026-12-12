@@ -1,3 +1,4 @@
+using LookBusy.Game;
 using UnityEngine;
 using static LookBusy.EditorTools.GreyboxKit;
 
@@ -147,6 +148,12 @@ namespace LookBusy.EditorTools
             Box("BossMonitor", p, new Vector3(15.5f, 0.78f, 11.8f), new Vector3(0.6f, 0.4f, 0.05f), "Screen", collider: false);
             Box("BossBookshelf", p, new Vector3(21.5f, 0f, 11f), new Vector3(0.6f, 2.2f, 4f), "Boss");
             Cylinder("BossPlant", p, new Vector3(11f, 0f, 15f), 0.6f, 1.4f, "Plant");
+
+            // Where the boss starts each round: in front of the desk, facing the door to the east bay.
+            GameObject bossSpawn = new GameObject("BossSpawn");
+            bossSpawn.transform.SetParent(p, false);
+            bossSpawn.transform.localPosition = new Vector3(16f, 0.1f, 9f);
+            bossSpawn.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         }
 
         private static void BuildCentralHall(Transform p)
@@ -252,13 +259,15 @@ namespace LookBusy.EditorTools
                     Transform cube = Group($"Cubicle_{id}_{n}", pod);
                     cube.localPosition = new Vector3(cx, 0f, 0f);
                     Box("Desk", cube, new Vector3(0f, 0f, side * 0.45f), new Vector3(1.9f, 0.75f, 0.7f), "Desk");
-                    Box("Monitor", cube, new Vector3(0f, 0.75f, side * 0.25f), new Vector3(0.6f, 0.38f, 0.05f), "Screen", collider: false);
+                    GameObject monitor = Box("Monitor", cube, new Vector3(0f, 0.75f, side * 0.25f), new Vector3(0.6f, 0.38f, 0.05f), "Screen", collider: false);
                     Box("Keyboard", cube, new Vector3(0f, 0.75f, side * 0.6f), new Vector3(0.45f, 0.03f, 0.15f), "Dark", collider: false);
                     Box("Chair", cube, new Vector3(0f, 0f, side * 1.45f), new Vector3(0.55f, 0.48f, 0.55f), "Dark").isStatic = false;
                     GameObject seat = new GameObject("SeatPoint");
                     seat.transform.SetParent(cube, false);
                     seat.transform.localPosition = new Vector3(0f, 0f, side * 1.45f);
                     seat.transform.localRotation = Quaternion.Euler(0f, side > 0 ? 180f : 0f, 0f);
+                    // Look at the desk or chair and press E to sit. The monitor shows what you're doing.
+                    cube.gameObject.AddComponent<DeskStation>().Configure(seat.transform, monitor.GetComponent<Renderer>());
                 }
             }
         }

@@ -132,7 +132,15 @@ namespace LookBusy.Player
         /// parkour stars while running from the boss). Milestone 1's strike system sets this.
         /// Until then, F1 toggles it for testing.
         /// </summary>
-        public bool ParkourUnlocked { get; set; }
+        public bool ParkourUnlocked => FireableUnlock || _devParkour;
+        /// <summary>Set by PlayerState when this player becomes Fireable (owner only).</summary>
+        public bool FireableUnlock { get; set; }
+        private bool _devParkour;
+        /// <summary>Extra field-of-view offset (negative = zoom in). Used for the boss's "spotted!" zoom.</summary>
+        public float FovOffset { get; set; }
+        /// <summary>Sitting at a desk (owner drives it; others see the lowered head).</summary>
+        public bool IsSeated { get; private set; }
+        [SerializeField] private float _seatedEyeHeight = 1.15f;
         /// <summary>Employees can't sprint at all until they're Fireable. The boss can always sprint (stamina permitting).</summary>
         public bool CanSprint => IsBoss || ParkourUnlocked;
         /// <summary>Boss is holding the creep key (owner only).</summary>
@@ -203,7 +211,7 @@ namespace LookBusy.Player
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (PlayerInputReader.Pressed(KeyCode.F1))
             {
-                ParkourUnlocked = !ParkourUnlocked;
+                _devParkour = !_devParkour;
                 Debug.Log("[LookBusy] Parkour (slide/roll) " + (ParkourUnlocked ? "ON" : "OFF") + " - dev toggle");
             }
             if (PlayerInputReader.Pressed(KeyCode.F2))
@@ -220,7 +228,7 @@ namespace LookBusy.Player
         private void UpdateCrouch()
         {
             if (PlayerInputReader.CrouchTogglePressed) _crouchToggled = !_crouchToggled;
-            bool want = MovementEnabled && (_crouchToggled || PlayerInputReader.CrouchHeld);
+            bool want = MovementEnabled && !IsSeated && (_crouchToggled || PlayerInputReader.CrouchHeld);
             // Don't stand up into a ceiling or a desk.
             if (!want && IsCrouching && !HasHeadroom()) want = true;
             IsCrouching = want;
@@ -248,7 +256,7 @@ namespace LookBusy.Player
             }
 
             if (IsRolling) _rollTimer -= Time.deltaTime;
-            float target = IsRolling ? _rollEyeHeight : IsSliding ? _slideEyeHeight : IsCrouching ? _crouchEyeHeight : _standEyeHeight;
+            float target = IsSeated ? _seatedEyeHeight : IsRolling ? _rollEyeHeight : IsSliding ? _slideEyeHeight : IsCrouching ? _crouchEyeHeight : _standEyeHeight;
             _eyeHeight = Mathf.MoveTowards(_eyeHeight, target, _crouchTransitionSpeed * Time.deltaTime);
             if (_head != null)
             {
@@ -288,11 +296,12 @@ namespace LookBusy.Player
                 _camera.transform.localRotation = Quaternion.Euler(spin, 0f, 0f);
             }
             if (_camera != null && _baseFov > 0f)
-                _camera.fieldOfView = Mathf.MoveTowards(_camera.fieldOfView, _baseFov + (IsSliding ? _slideFovKick : 0f), 60f * Time.deltaTime);
+                _camera.fieldOfView = Mathf.MoveTowards(_camera.fieldOfView, _baseFov + (IsSliding ? _slideFovKick : 0f) + FovOffset, 90f * Time.deltaTime);
         }
 
         private void Move()
         {
+            if (IsSeated) { _horizontalVelocity = Vector3.zero; _verticalVelocity = 0f; return; }
             bool grounded = _controller.isGrounded;
             bool justLanded = grounded && !_wasGrounded;
             _wasGrounded = grounded;
@@ -416,9 +425,34 @@ namespace LookBusy.Player
             if (_sfx != null) _sfx.PlayOneShot(SlideClip, 0.5f);
         }
 
+        /// <summary>Owner: sit at a desk seat (position on the chair, facing the desk, body locked).</summary>
+        public void SitAt(Transform seat)
+        {
+            IsSeated = true;
+            MovementEnabled = false;
+            _controller.enabled = false;
+            transform.SetPositionAndRotation(seat.position, Quaternion.Euler(0f, seat.eulerAngles.y, 0f));
+            _pitch = 12f; // glance down at the monitor
+            _horizontalVelocity = Vector3.zero;
+            _verticalVelocity = 0f;
+        }
+
+        /// <summary>Owner: get up from the desk and step back out of the chair.</summary>
+        public void StandUp(Transform seat)
+        {
+            if (!IsSeated) return;
+            IsSeated = false;
+            Vector3 back = seat != null ? seat.position - seat.forward * 0.75f : transform.position;
+            transform.position = back;
+            _controller.enabled = true;
+            MovementEnabled = true;
+        }
+
         /// <summary>Owner-side teleport (spawn points, respawn after falling out of the map).</summary>
         public void Teleport(Vector3 position, float yaw)
         {
+            IsSeated = false;
+            MovementEnabled = true;
             _controller.enabled = false;
             transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
             _controller.enabled = true;

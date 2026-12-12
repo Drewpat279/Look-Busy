@@ -1,3 +1,4 @@
+using LookBusy.Game;
 using LookBusy.Net;
 using LookBusy.Player;
 using LookBusy.Steam;
@@ -16,6 +17,8 @@ namespace LookBusy.UI
         [SerializeField] private NetworkLauncher _launcher;
 
         private bool _menuOpen = true;
+        /// <summary>True while the Esc menu is showing (the game HUD hides behind it).</summary>
+        public static bool IsOpen { get; private set; } = true;
         private string _lanAddress = "localhost";
         private GUIStyle _title;
         private GUIStyle _box;
@@ -40,6 +43,7 @@ namespace LookBusy.UI
         private void SetMenu(bool open)
         {
             _menuOpen = open;
+            IsOpen = open;
             bool inGame = _launcher != null && _launcher.IsRunning && PlayerIdentity.Local != null;
             PlayerInputReader.SetCursorLocked(!open && inGame);
         }
@@ -95,6 +99,7 @@ namespace LookBusy.UI
                     if (GUILayout.Button("Invite friends (Steam overlay)", GUILayout.Height(32)))
                         SteamLobby.Instance.OpenInviteOverlay();
                 }
+                DrawMatchControls();
                 if (GUILayout.Button("Back to game (Esc)", GUILayout.Height(32))) SetMenu(false);
                 if (GUILayout.Button(_launcher.IsHost ? "Stop hosting" : "Leave")) { _launcher.Leave(); SteamLobby.Instance?.LeaveLobby(); }
             }
@@ -110,6 +115,29 @@ namespace LookBusy.UI
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("Quit")) Application.Quit();
             GUILayout.EndArea();
+        }
+
+        /// <summary>Host-only: start the match from the lobby, or cut it short.</summary>
+        private void DrawMatchControls()
+        {
+            RoundManager rm = RoundManager.Instance;
+            if (rm == null || !_launcher.IsHost) return;
+            if (rm.Phase == RoundPhase.Lobby)
+            {
+                GUI.enabled = rm.CanStartMatch;
+                if (GUILayout.Button($"Start match ({PlayerState.All.Count} players)", GUILayout.Height(36)))
+                {
+                    rm.ServerStartMatch();
+                    SetMenu(false);
+                }
+                GUI.enabled = true;
+                if (!rm.CanStartMatch)
+                    GUILayout.Label($"Need at least {GameConfig.Instance.MinPlayersToStart} players to start.");
+            }
+            else if (GUILayout.Button("End match (back to lobby)"))
+            {
+                rm.ServerAbortMatch();
+            }
         }
 
         private void DrawPlayerList(float w)

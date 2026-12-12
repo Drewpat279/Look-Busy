@@ -17,6 +17,7 @@ namespace LookBusy.EditorTools
         public const string PrefabsDir = Root + "/Prefabs";
         public const string ScenesDir = Root + "/Scenes";
         public const string SettingsDir = Root + "/Settings";
+        public const string ResourcesDir = Root + "/Resources";
         public const float DoorHeight = 2.2f;
 
         // A small, friendly low-poly palette.
@@ -40,7 +41,7 @@ namespace LookBusy.EditorTools
 
         public static void EnsureFolders()
         {
-            foreach (string dir in new[] { Root, MaterialsDir, PrefabsDir, ScenesDir, SettingsDir })
+            foreach (string dir in new[] { Root, MaterialsDir, PrefabsDir, ScenesDir, SettingsDir, ResourcesDir })
                 EnsureFolder(dir);
         }
 

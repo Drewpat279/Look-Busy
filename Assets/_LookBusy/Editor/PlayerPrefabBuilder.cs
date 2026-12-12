@@ -1,5 +1,6 @@
 using FishNet.Component.Transforming;
 using FishNet.Object;
+using LookBusy.Game;
 using LookBusy.Player;
 using LookBusy.Voice;
 using UnityEditor;
@@ -101,6 +102,8 @@ namespace LookBusy.EditorTools
                 root.AddComponent<Footsteps>();
                 PlayerIdentity identity = root.AddComponent<PlayerIdentity>();
                 PlayerVoice voice = root.AddComponent<PlayerVoice>();
+                root.AddComponent<PlayerState>();      // role, strikes, score (host-run)
+                root.AddComponent<PlayerInteractor>(); // desks, stamping, boss catching + firing
 
                 SetRef(motor, "_head", head.transform);
                 SetRef(motor, "_camera", cam);
@@ -142,6 +145,40 @@ namespace LookBusy.EditorTools
             SerializedProperty p = so.FindProperty(field);
             if (p == null) { Debug.LogWarning($"[LookBusy] {so.targetObject.GetType().Name} has no field {field} (FishNet version changed?)"); return; }
             p.boolValue = value;
+        }
+
+        public const string GameManagerPath = PrefabsDir + "/GameManager.prefab";
+
+        /// <summary>GameManager.prefab: a NetworkObject with the RoundManager. The host spawns it on start.</summary>
+        public static NetworkObject BuildGameManager()
+        {
+            EnsureFolders();
+            GameObject root = new GameObject("GameManager");
+            try
+            {
+                root.AddComponent<NetworkObject>();
+                root.AddComponent<RoundManager>();
+                GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, GameManagerPath);
+                return saved.GetComponent<NetworkObject>();
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        public const string GameConfigPath = ResourcesDir + "/GameConfig.asset";
+
+        /// <summary>Creates the tunable GameConfig asset once. Never overwrites, so your tweaks survive rebuilds.</summary>
+        public static GameConfig EnsureGameConfig()
+        {
+            EnsureFolders();
+            GameConfig cfg = AssetDatabase.LoadAssetAtPath<GameConfig>(GameConfigPath);
+            if (cfg != null) return cfg;
+            cfg = ScriptableObject.CreateInstance<GameConfig>();
+            AssetDatabase.CreateAsset(cfg, GameConfigPath);
+            AssetDatabase.SaveAssets();
+            return cfg;
         }
 
         public static void SetRef(Object target, string field, Object value)

@@ -49,7 +49,9 @@ namespace LookBusy.EditorTools
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             EnsureFolders();
 
+            PlayerPrefabBuilder.EnsureGameConfig();
             NetworkObject playerPrefab = PlayerPrefabBuilder.Build();
+            NetworkObject gameManagerPrefab = PlayerPrefabBuilder.BuildGameManager();
             RefreshFishNetPrefabs();
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -108,6 +110,7 @@ namespace LookBusy.EditorTools
             PlayerPrefabBuilder.SetRef(launcher, "_multipass", multipass);
             PlayerPrefabBuilder.SetRef(launcher, "_tugboat", tugboat);
             PlayerPrefabBuilder.SetRef(launcher, "_steam", steam);
+            PlayerPrefabBuilder.SetRef(launcher, "_gameManagerPrefab", gameManagerPrefab);
 
             // Steam
             GameObject steamGo = new GameObject("Steam");
@@ -118,6 +121,7 @@ namespace LookBusy.EditorTools
             GameObject ui = new GameObject("Menu");
             LobbyMenu menu = ui.AddComponent<LobbyMenu>();
             PlayerPrefabBuilder.SetRef(menu, "_launcher", launcher);
+            ui.AddComponent<GameHud>();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddSceneToBuild(ScenePath);
